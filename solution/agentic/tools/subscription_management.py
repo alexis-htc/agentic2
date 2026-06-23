@@ -6,6 +6,10 @@ import json
 from datetime import datetime
 from langchain.tools import tool
 
+from agentic.logging_config import get_logger
+
+logger = get_logger("tool.subscription_management")
+
 
 def create_subscription_management_tool(db_path: str):
     """Create a tool that manages customer subscriptions."""
@@ -53,6 +57,12 @@ def create_subscription_management_tool(db_path: str):
             current_plan = sub["plan"]
 
             if action == "check":
+                logger.info("subscription_check", extra={"payload": {
+                    "operation": "check",
+                    "customer_id": customer_id,
+                    "plan": current_plan,
+                    "status": sub["status"],
+                }})
                 return json.dumps({
                     "customer_id": customer_id,
                     "customer_name": sub["name"],
@@ -88,6 +98,13 @@ def create_subscription_management_tool(db_path: str):
                 )
                 conn.commit()
 
+                logger.info("subscription_change", extra={"payload": {
+                    "operation": action,
+                    "customer_id": customer_id,
+                    "previous_plan": current_plan,
+                    "new_plan": new_plan_lower,
+                    "outcome": "success",
+                }})
                 return json.dumps({
                     "success": True,
                     "action": action,
@@ -110,6 +127,12 @@ def create_subscription_management_tool(db_path: str):
                 )
                 conn.commit()
 
+                logger.info("subscription_change", extra={"payload": {
+                    "operation": "cancel",
+                    "customer_id": customer_id,
+                    "plan": current_plan,
+                    "outcome": "success",
+                }})
                 return json.dumps({
                     "success": True,
                     "action": "cancel",

@@ -1,11 +1,15 @@
 """Supervisor agent: central orchestrator that routes tickets to the right agent."""
 
 import json
+import logging
 from typing import Dict, Any
 from langchain_core.runnables import RunnableConfig
 
 from agentic.schemas import SupervisorDecision
 from agentic.prompts import SUPERVISOR_ROUTING_PROMPT
+from agentic.logging_config import get_logger
+
+logger = get_logger("supervisor")
 
 
 def supervisor_route(state: Dict[str, Any], config: RunnableConfig) -> Dict[str, Any]:
@@ -26,18 +30,35 @@ def supervisor_route(state: Dict[str, Any], config: RunnableConfig) -> Dict[str,
 
     # Rule-based fast path
     if classification is None and "classify_ticket" not in actions_taken:
+        logger.info("route", extra={"payload": {
+            "next_step": "classifier",
+            "reason": "not_classified",
+            "rule": "fast_path",
+        }})
         return {
             "actions_taken": ["supervisor_route"],
             "next_step": "classifier",
         }
 
     if classification and classification.urgency == "critical" and "escalate_ticket" not in actions_taken:
+        logger.info("route", extra={"payload": {
+            "next_step": "escalation",
+            "reason": "critical_urgency",
+            "rule": "fast_path",
+            "category": classification.category,
+        }})
         return {
             "actions_taken": ["supervisor_route"],
             "next_step": "escalation",
         }
 
     if resolver_response and not resolver_response.needs_escalation and resolver_response.confidence >= 0.4:
+        logger.info("route", extra={"payload": {
+            "next_step": "end",
+            "reason": "resolved_with_confidence",
+            "rule": "fast_path",
+            "confidence": resolver_response.confidence,
+        }})
         return {
             "actions_taken": ["supervisor_route"],
             "next_step": "end",
@@ -45,6 +66,13 @@ def supervisor_route(state: Dict[str, Any], config: RunnableConfig) -> Dict[str,
 
     if resolver_response and (resolver_response.needs_escalation or resolver_response.confidence < 0.4):
         if "escalate_ticket" not in actions_taken:
+            logger.info("route", extra={"payload": {
+                "next_step": "escalation",
+                "reason": "low_confidence_or_escalation_requested",
+                "rule": "fast_path",
+                "confidence": resolver_response.confidence,
+                "needs_escalation": resolver_response.needs_escalation,
+            }})
             return {
                 "actions_taken": ["supervisor_route"],
                 "next_step": "escalation",
@@ -55,6 +83,13 @@ def supervisor_route(state: Dict[str, Any], config: RunnableConfig) -> Dict[str,
         }
 
     if classification and "resolve_ticket" not in actions_taken:
+        logger.info("route", extra={"payload": {
+            "next_step": "resolver",
+            "reason": "classified_ready_to_resolve",
+            "rule": "fast_path",
+            "category": classification.category,
+            "urgency": classification.urgency,
+        }})
         return {
             "actions_taken": ["supervisor_route"],
             "next_step": "resolver",
@@ -73,6 +108,12 @@ def supervisor_route(state: Dict[str, Any], config: RunnableConfig) -> Dict[str,
 
     structured_llm = llm.with_structured_output(SupervisorDecision)
     decision = structured_llm.invoke(prompt)
+
+    logger.info("route", extra={"payload": {
+        "next_step": decision.next_agent,
+        "reason": decision.reasoning,
+        "rule": "llm_fallback",
+    }})
 
     return {
         "actions_taken": ["supervisor_route"],

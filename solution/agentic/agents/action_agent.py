@@ -1,9 +1,14 @@
 """Action agent: executes support operations via tools."""
 
+import logging
 from typing import Dict, Any
 from langchain_core.runnables import RunnableConfig
 from langchain_core.messages import HumanMessage, ToolMessage
 from langgraph.prebuilt import create_react_agent
+
+from agentic.logging_config import get_logger
+
+logger = get_logger("action")
 
 
 ACTION_SYSTEM_PROMPT = """You are a support operations agent for CultPass.
@@ -51,6 +56,13 @@ def execute_action(state: Dict[str, Any], config: RunnableConfig) -> Dict[str, A
     result = agent.invoke({"messages": messages})
     result_messages = result.get("messages", [])
     tools_used = [m.name for m in result_messages if isinstance(m, ToolMessage)]
+
+    logger.info("action_executed", extra={"payload": {
+        "customer_id": customer_id,
+        "tools_used": tools_used,
+        "tool_count": len(tools_used),
+        "request_preview": ticket_content[:100],
+    }})
 
     return {
         "messages": result_messages,

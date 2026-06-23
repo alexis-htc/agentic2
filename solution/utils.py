@@ -18,12 +18,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from agentic.workflow import create_workflow
 from agentic.memory import LongTermMemory
+from agentic.logging_config import setup_logging, get_logger
 from agentic.tools import (
     create_account_lookup_tool,
     create_subscription_management_tool,
     create_refund_processing_tool,
     create_knowledge_search_tool,
 )
+
+logger = get_logger("app")
 
 # ---------------------------------------------------------------------------
 # Paths (relative to solution/)
@@ -135,6 +138,12 @@ class UDAHub:
         if not self.session_id:
             self.start_session()
 
+        logger.info("ticket_received", extra={"payload": {
+            "session_id": self.session_id,
+            "customer_id": self.customer_id,
+            "ticket_preview": ticket_text[:100],
+        }})
+
         customer_history = self.long_term_memory.get_customer_history(self.customer_id or "unknown")
 
         config = {
@@ -199,6 +208,15 @@ class UDAHub:
 
             classification = final_state.get("classification")
 
+            logger.info("ticket_completed", extra={"payload": {
+                "session_id": self.session_id,
+                "customer_id": self.customer_id,
+                "outcome": "escalated" if escalation_resp else "resolved",
+                "category": classification.category if classification else None,
+                "tools_used": final_state.get("tools_used", []),
+                "actions_taken": final_state.get("actions_taken", []),
+            }})
+
             return {
                 "success": True,
                 "response": response_text,
@@ -210,6 +228,11 @@ class UDAHub:
             }
 
         except Exception as e:
+            logger.error("ticket_error", extra={"payload": {
+                "session_id": self.session_id,
+                "customer_id": self.customer_id,
+                "error": str(e),
+            }})
             return {
                 "success": False,
                 "error": str(e),
@@ -223,6 +246,7 @@ def chat_interface() -> None:
     Accepts customer support tickets and processes them through the agent workflow.
     """
     load_dotenv()
+    setup_logging()
 
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:

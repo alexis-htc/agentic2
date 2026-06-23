@@ -7,6 +7,10 @@ from typing import List, Dict, Any
 
 from langchain.tools import tool
 
+from agentic.logging_config import get_logger
+
+logger = get_logger("tool.knowledge_search")
+
 
 def _keyword_score(query_tokens: List[str], text: str) -> float:
     """Simple keyword relevance scoring."""
@@ -47,6 +51,13 @@ def create_knowledge_search_tool(db_path: str, embeddings=None, vector_store=Non
             try:
                 results = vector_store.similarity_search_with_score(query, k=top_k)
                 if results:
+                    logger.info("search_complete", extra={"payload": {
+                        "operation": "knowledge_search",
+                        "method": "semantic",
+                        "query": query,
+                        "results_count": len(results),
+                        "top_score": results[0][1] if results else None,
+                    }})
                     formatted = f"Found {len(results)} relevant article(s):\n\n"
                     for doc, score in results:
                         article_id = doc.metadata.get("id", "unknown")
@@ -103,6 +114,14 @@ def create_knowledge_search_tool(db_path: str, embeddings=None, vector_store=Non
                     f"No relevant articles found for query: '{query}'. "
                     "The knowledge base may not cover this topic. Consider escalation."
                 )
+
+            logger.info("search_complete", extra={"payload": {
+                "operation": "knowledge_search",
+                "method": "keyword",
+                "query": query,
+                "results_count": len(top_results),
+                "top_article": top_results[0]["title"] if top_results else None,
+            }})
 
             formatted = f"Found {len(top_results)} relevant article(s):\n\n"
             for r in top_results:

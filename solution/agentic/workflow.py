@@ -38,9 +38,12 @@ from agentic.agents.escalation import escalate_ticket
 from agentic.agents.action_agent import execute_action
 from agentic.schemas import TicketClassification, ResolverResponse, EscalationResponse, MemorySummary
 from agentic.prompts import MEMORY_SUMMARY_PROMPT
+from agentic.logging_config import get_logger
 
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.prompts.chat import SystemMessagePromptTemplate
+
+logger = get_logger("workflow")
 
 
 # ---------------------------------------------------------------------------
@@ -117,6 +120,12 @@ def update_memory(state: Dict[str, Any], config: RunnableConfig) -> Dict[str, An
             resolution="Processed by UDA-Hub",
             customer_preferences=[],
         )
+
+    logger.info("memory_update", extra={"payload": {
+        "issue_summary": summary.issue_summary[:100],
+        "resolution": summary.resolution[:100] if summary.resolution else "",
+        "preferences_count": len(summary.customer_preferences),
+    }})
 
     # Persist to long-term memory if available
     customer_id = state.get("customer_id") or "unknown"

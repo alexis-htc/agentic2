@@ -8,9 +8,12 @@ __pycache__/
 *.db
 data/core/chroma_db/
 
-# Logs and sessions
+# Logs and sessions (runtime-generated)
 logs/
 sessions/
+
+# Keep demo output (committed artifact)
+!demo_output/
 
 # IDE
 .idea/

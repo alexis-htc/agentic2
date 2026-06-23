@@ -1,6 +1,7 @@
 """Resolver agent: attempts to resolve tickets using RAG and tools."""
 
 import json
+import logging
 from typing import Dict, Any, List
 from langchain_core.runnables import RunnableConfig
 from langchain_core.messages import ToolMessage
@@ -8,6 +9,9 @@ from langgraph.prebuilt import create_react_agent
 
 from agentic.schemas import ResolverResponse
 from agentic.prompts import get_resolver_prompt
+from agentic.logging_config import get_logger
+
+logger = get_logger("resolver")
 
 
 def resolve_ticket(state: Dict[str, Any], config: RunnableConfig) -> Dict[str, Any]:
@@ -45,6 +49,11 @@ def resolve_ticket(state: Dict[str, Any], config: RunnableConfig) -> Dict[str, A
     result = agent.invoke({"messages": messages})
     result_messages = result.get("messages", [])
     tools_used = [m.name for m in result_messages if isinstance(m, ToolMessage)]
+
+    logger.info("tools_invoked", extra={"payload": {
+        "tools_used": tools_used,
+        "tool_count": len(tools_used),
+    }})
 
     # Extract structured response from the last message
     last_msg = result_messages[-1] if result_messages else None
@@ -88,6 +97,15 @@ def resolve_ticket(state: Dict[str, Any], config: RunnableConfig) -> Dict[str, A
         next_step = "escalation"
     else:
         next_step = "end"
+
+    logger.info("resolution_result", extra={"payload": {
+        "confidence": resolver_response.confidence,
+        "needs_escalation": resolver_response.needs_escalation,
+        "tools_used": tools_used,
+        "sources": resolver_response.sources,
+        "next_step": next_step,
+        "answer_preview": resolver_response.answer[:100] if resolver_response.answer else "",
+    }})
 
     return {
         "messages": result_messages,

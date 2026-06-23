@@ -5,6 +5,10 @@ import os
 import json
 from langchain.tools import tool
 
+from agentic.logging_config import get_logger
+
+logger = get_logger("tool.account_lookup")
+
 
 def create_account_lookup_tool(db_path: str):
     """Create a tool that looks up customer account information."""
@@ -112,9 +116,21 @@ def create_account_lookup_tool(db_path: str):
                     for b in bookings
                 ]
 
+            logger.info("lookup_success", extra={"payload": {
+                "operation": "account_lookup",
+                "customer_id": result["customer_id"],
+                "plan": result.get("plan"),
+                "status": result.get("status"),
+                "bookings_count": len(result.get("recent_bookings", [])),
+            }})
             return json.dumps(result, indent=2)
 
         except Exception as e:
+            logger.error("lookup_error", extra={"payload": {
+                "operation": "account_lookup",
+                "identifier": customer_identifier,
+                "error": str(e),
+            }})
             return f"Error looking up account: {str(e)}"
         finally:
             conn.close()

@@ -1,11 +1,15 @@
 """Escalation agent: handles tickets that cannot be auto-resolved."""
 
 import json
+import logging
 from typing import Dict, Any
 from langchain_core.runnables import RunnableConfig
 
 from agentic.schemas import EscalationResponse
 from agentic.prompts import get_escalation_prompt
+from agentic.logging_config import get_logger
+
+logger = get_logger("escalation")
 
 
 def escalate_ticket(state: Dict[str, Any], config: RunnableConfig) -> Dict[str, Any]:
@@ -36,6 +40,13 @@ def escalate_ticket(state: Dict[str, Any], config: RunnableConfig) -> Dict[str, 
     }).to_messages()
 
     escalation_response = structured_llm.invoke(messages)
+
+    logger.info("escalation_result", extra={"payload": {
+        "priority": escalation_response.priority,
+        "department": escalation_response.department,
+        "reason_preview": escalation_response.reason[:100] if escalation_response.reason else "",
+        "suggested_actions_count": len(escalation_response.suggested_actions) if escalation_response.suggested_actions else 0,
+    }})
 
     return {
         "escalation_response": escalation_response,

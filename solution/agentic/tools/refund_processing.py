@@ -6,6 +6,10 @@ import json
 from datetime import datetime
 from langchain.tools import tool
 
+from agentic.logging_config import get_logger
+
+logger = get_logger("tool.refund_processing")
+
 
 def create_refund_processing_tool(db_path: str):
     """Create a tool that processes customer refund requests."""
@@ -82,6 +86,14 @@ def create_refund_processing_tool(db_path: str):
             )
             conn.commit()
 
+            logger.info("refund_processed", extra={"payload": {
+                "operation": "refund",
+                "customer_id": customer_id,
+                "amount": refund_amount,
+                "reason": reason or "Customer request",
+                "outcome": "success",
+                "refund_id": f"REF-{target_payment['id']:05d}",
+            }})
             return json.dumps({
                 "success": True,
                 "refund_id": f"REF-{target_payment['id']:05d}",
